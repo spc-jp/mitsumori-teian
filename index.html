@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>戦略整理パートナー</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (JSX変換用) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- スタイル定義（文字化け対策） -->
+    <style>
+        /* システムフォントを強制適用 */
+        body, div, p, span, h1, h2, h3, h4, h5, h6, input, textarea, button, a {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif !important;
+        }
+        
+        /* 明朝体を強制適用するクラス */
+        .force-serif {
+            font-family: "Times New Roman", "YuMincho", "Hiragino Mincho ProN", "Yu Mincho", "MS PMincho", serif !important;
+        }
+
+        /* スクロールバーのカスタマイズ */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        /* アニメーション定義 */
+        @keyframes pulse-slow {
+            0%, 100% { transform: scale(1.1); opacity: 0.5; }
+            50% { transform: scale(1.15); opacity: 0.3; }
+        }
+        .animate-pulse-slow {
+            animation: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- アイコンコンポーネント (LucideのSVGを直接定義) ---
+        const Icon = ({ path, className }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {path}
+            </svg>
+        );
+
+        const Check = ({ className }) => <Icon className={className} path={<polyline points="20 6 9 17 4 12" />} />;
+        const ArrowRight = ({ className }) => <Icon className={className} path={<><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></>} />;
+        const Clock = ({ className }) => <Icon className={className} path={<><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></>} />;
+        const Star = ({ className }) => <Icon className={className} path={<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />} />;
+        const ChevronDown = ({ className }) => <Icon className={className} path={<path d="m6 9 6 6 6-6" />} />;
+        const Mail = ({ className }) => <Icon className={className} path={<><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></>} />;
+        const Copy = ({ className }) => <Icon className={className} path={<><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>} />;
+        const Wand2 = ({ className }) => <Icon className={className} path={<><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z" /><path d="m14 7 3 3" /><path d="M5 6v4" /><path d="M19 14v4" /><path d="M10 2v2" /><path d="M7 8H3" /><path d="M21 16h-4" /></>} />;
+        const AlertTriangle = ({ className }) => <Icon className={className} path={<><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></>} />;
+        const X = ({ className }) => <Icon className={className} path={<><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>} />;
+
+
+        // --- メインコンポーネント ---
+        const ConsultingLP = () => {
+            // --- State Management ---
+            const [activeStep, setActiveStep] = useState(1);
+            const [showToast, setShowToast] = useState(false);
+            const [showMailModal, setShowMailModal] = useState(false);
+
+            // Form States
+            const [checkedNeeds, setCheckedNeeds] = useState([]);
+            const [customNeed, setCustomNeed] = useState('');
+            const [checkedSupports, setCheckedSupports] = useState([]);
+            const [selectedPlan, setSelectedPlan] = useState(null);
+            const [options, setOptions] = useState({ monthly: false, once: false });
+            const [emailTo, setEmailTo] = useState('spc@smileplusctg.com');
+
+            // Output States
+            const [totalPrice, setTotalPrice] = useState(0);
+            const [generatedEmail, setGeneratedEmail] = useState('');
+            const [generatedNotebook, setGeneratedNotebook] = useState('');
+            const [generatedPrompt, setGeneratedPrompt] = useState('');
+            const [generatedContract, setGeneratedContract] = useState('');
+            const [activeTab, setActiveTab] = useState('email'); // 'email' or 'notebook'
+
+            // Refs for scrolling
+            const stepRefs = {
+                1: useRef(null),
+                2: useRef(null),
+                3: useRef(null),
+                4: useRef(null)
+            };
+
+            // --- Data Definitions ---
+            const checkItems = [
+                { id: 'c1', text: '業務の流れを整理したい' },
+                { id: 'c2', text: 'WebやSNSの役割を見直したい' },
+                { id: 'c3', text: '集客や発信の優先順位を決めたい' },
+                { id: 'c4', text: '提案や見積の作り方を改善したい' },
+                { id: 'c5', text: '社長の頭の中を整理したい' },
+                { id: 'c6', text: '仕組みで回る形を作りたい' }
+            ];
+
+            const supportItems = [
+                { id: 's1', text: 'Web改善サポート（導線・言葉・構成整理）' },
+                { id: 's2', text: 'LP改善支援（構成・文章整理）' },
+                { id: 's3', text: 'SNS活用支援（投稿設計・ネタ整理）' },
+                { id: 's4', text: '動画活用支援' },
+                { id: 's5', text: '業務改善ツール／専用シート作成' },
+                { id: 's6', text: 'オリジナルアプリ開発（業務効率化・顧客接点）' }
+            ];
+
+            const plans = {
+                'planA': { name: 'A 伴走プラン（週1回）', price: 150000, desc: '週1回のMTGで思考整理と優先順位設計を行います。' },
+                'planB': { name: 'B 設計プラン（月2回）', price: 80000, desc: '月2回のMTGで施策レビューと次の一手を設計します。' },
+                'planC': { name: 'C 確認プラン（月1回）', price: 45000, desc: '月1回のMTGで状況整理と定点観測を行います。' }
+            };
+
+            // --- Logic ---
+
+            // Scroll Spy & Navigation
+            useEffect(() => {
+                const handleScroll = () => {
+                    const scrollPosition = window.scrollY + window.innerHeight * 0.3;
+                    
+                    let currentStep = 1;
+                    if (stepRefs[4].current && stepRefs[4].current.offsetTop <= scrollPosition) currentStep = 4;
+                    else if (stepRefs[3].current && stepRefs[3].current.offsetTop <= scrollPosition) currentStep = 3;
+                    else if (stepRefs[2].current && stepRefs[2].current.offsetTop <= scrollPosition) currentStep = 2;
+                    
+                    setActiveStep(currentStep);
+                };
+
+                window.addEventListener('scroll', handleScroll);
+                return () => window.removeEventListener('scroll', handleScroll);
+            }, []);
+
+            const scrollToStep = (stepId) => {
+                const ref = stepRefs[stepId];
+                if (ref && ref.current) {
+                    const top = ref.current.getBoundingClientRect().top + window.pageYOffset - 20; 
+                    window.scrollTo({ top, behavior: 'smooth' });
+                }
+            };
+
+            // Calculation & Text Generation
+            useEffect(() => {
+                let total = 0;
+                let breakdown = [];
+
+                if (selectedPlan) {
+                    const plan = plans[selectedPlan];
+                    total += plan.price;
+                    breakdown.push(`■基本: ${plan.name} ... ¥${plan.price.toLocaleString()}`);
+                }
+
+                if (options.monthly) {
+                    total += 20000;
+                    breakdown.push(`・オプション: リアル対応（月1回） ... +¥20,000`);
+                }
+                if (options.once) {
+                    total += 15000;
+                    breakdown.push(`・オプション: リアル都度 ... +¥15,000`);
+                }
+
+                if (checkedSupports.length > 0) {
+                    breakdown.push("-------------------");
+                    breakdown.push("■実行サポート（詳細別途）:");
+                    checkedSupports.forEach(s => breakdown.push(`・${s}`));
+                }
+
+                setTotalPrice(total);
+
+                // Generate Texts
+                if (selectedPlan) {
+                    const planData = plans[selectedPlan];
+                    const allNeeds = [...checkedNeeds];
+                    if (customNeed) allNeeds.push(`(補足) ${customNeed}`);
+
+                    // Email
+                    const emailBody = `
+件名：【お見積り】業務委託コンサルティングのご提案について
+
+いつも大変お世話になっております。
+先ほどはお時間をいただき、ありがとうございました。
+
+本日お伺いした内容をもとに、
+貴社の現状に合わせた最適なプランを整理いたしました。
+
+まずは「${planData.name.split('（')[0]}」にて、
+現状の課題整理と優先順位の明確化からご一緒できればと考えております。
+
+--------------------------------------------------
+【ご提案内容】
+${planData.name}
+
+■月額費用
+${total.toLocaleString()}円（税抜）
+
+■内訳
+${breakdown.join('\n')}
+
+■サポート内容
+・${planData.desc}
+${checkedSupports.length > 0 ? '・その他、実行サポートとして以下も連携可能です。\\n  ' + checkedSupports.join(' / ') : ''}
+
+■現状の整理・特記事項
+${allNeeds.map(n => `・${n}`).join('\n')}
+
+■ご契約期間について
+・最低契約期間：3ヶ月
+・以降、基本1年更新（または自動更新）
+--------------------------------------------------
+
+まずは小さく始めて、状況を見ながら柔軟に形を変えていくことも可能です。
+ご検討のほど、よろしくお願いいたします。`.trim();
+                    setGeneratedEmail(emailBody);
+
+                    // NotebookLM Source
+                    const diagnosis = getDiagnosisText();
+                    const notebookSourceText = `
+【クライアント現状整理シート】
+
+■関心テーマ・課題感
+${allNeeds.map(n => `・${n}`).join('\n')}
+
+■現在のフェーズ仮説
+${diagnosis}
+
+■提案プラン
+${planData.name}
+（${planData.desc}）
+
+■実行サポート候補
+${checkedSupports.length > 0 ? checkedSupports.map(s => `・${s}`).join('\n') : 'なし'}
+                    `.trim();
+                    setGeneratedNotebook(notebookSourceText);
+
+                    // NotebookLM Prompt
+                    const promptText = `
+上記のソース情報を元に、以下の資料を作成してください。
+
+1. 【現状の課題と方向性】を整理したインフォグラフィックの構成案
+   - 課題を「原因」と「現象」に構造化してください。
+   - 解決の方向性を3つのステップで示してください。
+
+2. 【提案プランのロードマップ】のスライド構成案
+   - 最初の3ヶ月で何に取り組み、どういう状態を目指すかを月ごとに箇条書きしてください。
+   - クライアントへの「寄り添い」と「安心感」が伝わる言葉を選んでください。
+                    `.trim();
+                    setGeneratedPrompt(promptText);
+
+                    // GPT Contract Prompt
+                    const contractText = `
+あなたは弁護士監修済みの契約書作成に長けた法務アシスタントです。
+以下の条件に基づき、業務委託契約書（準委任契約）のドラフトを作成してください。
+
+【契約条件】
+1. 業務の名称：
+   戦略コンサルティング業務（${planData.name}）
+
+2. 具体的な業務内容：
+   ${planData.desc}
+   ${checkedSupports.length > 0 ? '及び、' + checkedSupports.join('、') + 'に関する助言・支援' : ''}
+
+3. 契約形態：
+   準委任契約（成果物の完成を目的とせず、善管注意義務に基づき業務を遂行する）
+
+4. 委託料（報酬）：
+   月額金 ${total.toLocaleString()} 円（消費税別途）
+
+5. 契約期間：
+   契約締結日より3ヶ月間を最低契約期間とし、以降は特段の申し出がない限り1年ごとの自動更新とする。
+
+6. 支払条件：
+   毎月末日締め、翌月末日限り、乙の指定する銀行口座へ振り込む。
+
+出力形式：
+日本の商慣習に則った、具体的でそのまま使用できる契約書形式（第○条...）で出力してください。
+                    `.trim();
+                    setGeneratedContract(contractText);
+                }
+
+            }, [selectedPlan, options, checkedSupports, checkedNeeds, customNeed]);
+
+            // Handlers
+            const toggleNeed = (text) => {
+                setCheckedNeeds(prev => 
+                    prev.includes(text) ? prev.filter(t => t !== text) : [...prev, text]
+                );
+            };
+
+            const toggleSupport = (text) => {
+                setCheckedSupports(prev => 
+                    prev.includes(text) ? prev.filter(t => t !== text) : [...prev, text]
+                );
+            };
+
+            const getDiagnosisText = () => {
+                const count = checkedNeeds.length;
+                if (count >= 4) return "多くの課題を感じておられるようですが、今は「拡大」よりも「足元の地固め」を優先すべき時期かもしれません。まずは思考の断捨離を行い、本当に注力すべき1点を見つけることから始めましょう。";
+                if (count >= 1) return "やるべきことは見えているものの、具体的な進め方や優先順位の判断で迷いが生じている状態とお見受けします。第三者の視点を入れて、客観的な整理を行うことで、動き出しがスムーズになるはずです。";
+                return "";
+            };
+
+            const copyToClipboard = (text) => {
+                if (!text) return;
+                navigator.clipboard.writeText(text);
+                setShowToast(true);
+                setTimeout(() => setShowToast(false), 2000);
+            };
+
+            const sendViaGmail = () => {
+                let subject = "【お見積り】業務委託コンサルティングのご提案について";
+                const bodyLines = generatedEmail.split('\n');
+                if (bodyLines[0] && bodyLines[0].includes('件名：')) {
+                    subject = bodyLines[0].replace('件名：', '').trim();
+                }
+                
+                // PC/Mobile判定は簡易的に
+                const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${emailTo}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(generatedEmail)}`;
+                window.open(gmailUrl, '_blank');
+                setShowMailModal(false);
+            };
+
+            return (
+                <div className="min-h-screen bg-[#F9F9F7] text-slate-800 flex flex-col lg:flex-row selection:bg-indigo-100">
+                
+                {/* --- 左カラム：Visual & Empathy --- */}
+                <div className="w-full lg:w-[30%] h-48 lg:h-screen lg:sticky lg:top-0 relative overflow-hidden group z-0">
+                    <div 
+                    className="absolute inset-0 bg-cover bg-center transition-transform duration-1000 group-hover:scale-105"
+                    style={{ backgroundImage: "url('https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?q=80&w=2070&auto=format&fit=crop')" }}
+                    >
+                    <div className="absolute inset-0 bg-indigo-900/40 mix-blend-multiply"></div>
+                    </div>
+                    <div className="absolute inset-0 flex flex-col justify-between p-8">
+                        {/* ロゴエリア */}
+                        <div className="flex items-center gap-3">
+                            <img 
+                                src="rogo.jpg" 
+                                alt="Logo" 
+                                className="h-10 w-auto object-contain mix-blend-multiply" 
+                                onError={(e) => e.target.style.display = 'none'} 
+                            />
+                        </div>
+
+                        <div className="text-white">
+                            <h1 className="text-3xl font-bold mb-2 force-serif">戦略整理パートナー</h1>
+                            <p className="text-sm text-indigo-100 opacity-90 leading-relaxed">
+                            対話を通じて、あなたの頭の中にある<br/>「正解」を導き出します。
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* --- 中央カラム：Main Form --- */}
+                <div className="w-full lg:w-[45%] min-h-screen bg-white relative z-10 shadow-xl flex flex-col">
+                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-900 via-indigo-600 to-indigo-900"></div>
+
+                    {/* STEP 1: 現状の整理 */}
+                    <div ref={stepRefs[1]} className="px-8 py-12 border-b border-slate-100 scroll-mt-10">
+                    <div className="flex items-center gap-3 mb-6">
+                        <span className="bg-indigo-900 text-white text-xs font-bold px-2 py-1 rounded">STEP 1</span>
+                        <h2 className="text-xl text-slate-800 force-serif">現状の整理</h2>
+                    </div>
+                    <p className="text-sm text-slate-500 mb-6">現在の心境や課題に近いものを選んでください。</p>
+                    
+                    <div className="space-y-3">
+                        {checkItems.map(item => (
+                        <label key={item.id} className={`flex items-start gap-3 p-4 rounded-lg border cursor-pointer transition-all ${checkedNeeds.includes(item.text) ? 'bg-indigo-50 border-indigo-900' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>
+                            <div className={`w-5 h-5 rounded border flex items-center justify-center flex-shrink-0 mt-0.5 ${checkedNeeds.includes(item.text) ? 'bg-indigo-900 border-indigo-900' : 'border-slate-300 bg-white'}`}>
+                            {checkedNeeds.includes(item.text) && <Check className="w-3.5 h-3.5 text-white" />}
+                            </div>
+                            <input type="checkbox" className="hidden" onChange={() => toggleNeed(item.text)} checked={checkedNeeds.includes(item.text)} />
+                            <span className={`text-sm ${checkedNeeds.includes(item.text) ? 'font-bold text-indigo-900' : 'text-slate-700'}`}>{item.text}</span>
+                        </label>
+                        ))}
+                    </div>
+
+                    <div className="mt-4 pt-4">
+                        <label className="text-xs font-bold text-slate-400 mb-2 block">その他、補足や独自の課題</label>
+                        <textarea 
+                        rows="2" 
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all placeholder-slate-400"
+                        placeholder="例：社内の世代間ギャップを埋めたい..."
+                        value={customNeed}
+                        onChange={(e) => setCustomNeed(e.target.value)}
+                        />
+                    </div>
+
+                    {checkedNeeds.length > 0 && (
+                        <div className="mt-6 bg-blue-50/50 p-4 rounded-lg border-l-4 border-blue-400 animate-in fade-in slide-in-from-bottom-2">
+                        <h3 className="text-xs font-bold text-blue-800 mb-1 flex items-center gap-1">
+                            <Wand2 className="w-3 h-3" /> 現在のフェーズ分析
+                        </h3>
+                        <p className="text-xs leading-relaxed text-slate-700">{getDiagnosisText()}</p>
+                        </div>
+                    )}
+                    
+                    <div className="mt-8 text-center">
+                        <button onClick={() => scrollToStep(2)} className="text-indigo-600 text-sm font-bold hover:bg-indigo-50 px-6 py-2 rounded-full transition-colors flex items-center gap-2 mx-auto">
+                        次へ進む <ChevronDown className="w-4 h-4" />
+                        </button>
+                    </div>
+                    </div>
+
+                    {/* STEP 2: 実行サポート */}
+                    <div ref={stepRefs[2]} className="px-8 py-12 border-b border-slate-100 scroll-mt-10 bg-slate-50/30">
+                    <div className="flex items-center gap-3 mb-6">
+                        <span className="bg-indigo-900 text-white text-xs font-bold px-2 py-1 rounded">STEP 2</span>
+                        <h2 className="text-xl text-slate-800 force-serif">実行サポート</h2>
+                    </div>
+                    <p className="text-sm text-slate-500 mb-6">具体的に手を打ちたい項目があれば選択してください。</p>
+                    
+                    <div className="grid grid-cols-1 gap-3">
+                        {supportItems.map(item => (
+                        <label key={item.id} className={`flex items-center gap-3 p-3 rounded-lg border border-dashed cursor-pointer transition-all ${checkedSupports.includes(item.text) ? 'bg-white border-indigo-500 shadow-sm' : 'bg-transparent border-slate-300 hover:bg-white hover:border-indigo-300'}`}>
+                            <input type="checkbox" className="hidden" onChange={() => toggleSupport(item.text)} checked={checkedSupports.includes(item.text)} />
+                            <div className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${checkedSupports.includes(item.text) ? 'bg-indigo-600 border-indigo-600' : 'border-slate-400 bg-white'}`}>
+                            {checkedSupports.includes(item.text) && <Check className="w-3 h-3 text-white" />}
+                            </div>
+                            <span className="text-xs font-medium text-slate-700">{item.text}</span>
+                        </label>
+                        ))}
+                    </div>
+
+                    <div className="mt-8 text-center">
+                        <button onClick={() => scrollToStep(3)} className="text-indigo-600 text-sm font-bold hover:bg-indigo-50 px-6 py-2 rounded-full transition-colors flex items-center gap-2 mx-auto">
+                        次へ進む <ChevronDown className="w-4 h-4" />
+                        </button>
+                    </div>
+                    </div>
+
+                    {/* STEP 3: プラン選択 */}
+                    <div ref={stepRefs[3]} className="px-8 py-12 border-b border-slate-100 scroll-mt-10">
+                    <div className="flex items-center gap-3 mb-6">
+                        <span className="bg-indigo-900 text-white text-xs font-bold px-2 py-1 rounded">STEP 3</span>
+                        <h2 className="text-xl text-slate-800 force-serif">プラン選択 <span className="text-red-500 text-xs ml-1 align-top">*</span></h2>
+                    </div>
+                    
+                    <div className="space-y-4">
+                        {Object.entries(plans).map(([key, plan]) => (
+                        <label key={key} className={`block cursor-pointer relative group`}>
+                            <input 
+                            type="radio" 
+                            name="plan" 
+                            className="peer sr-only" 
+                            checked={selectedPlan === key}
+                            onChange={() => setSelectedPlan(key)}
+                            />
+                            <div className="border-2 border-slate-200 rounded-xl p-5 transition-all duration-200 hover:border-indigo-300 peer-checked:border-indigo-900 peer-checked:bg-indigo-50/30 peer-checked:shadow-md peer-checked:ring-1 peer-checked:ring-indigo-900">
+                            <div className="flex justify-between items-start mb-2">
+                                <h3 className="font-bold text-lg text-slate-800">{plan.name}</h3>
+                                <div className="text-indigo-900 font-bold text-lg">
+                                {plan.price.toLocaleString()}<span className="text-xs text-slate-500 font-normal">円/月</span>
+                                </div>
+                            </div>
+                            <p className="text-xs text-slate-500 mb-3 font-bold flex items-center gap-1">
+                                <Clock className="w-3 h-3" /> {plan.desc.split('、')[0]}
+                            </p>
+                            <p className="text-xs text-slate-600 bg-slate-100 p-2 rounded leading-relaxed">
+                                {plan.desc}
+                            </p>
+                            </div>
+                        </label>
+                        ))}
+                    </div>
+
+                    {/* Options */}
+                    <div className="mt-8 pt-6 border-t border-slate-100">
+                        <h4 className="text-sm font-bold text-slate-700 mb-3">対面オプション</h4>
+                        <div className="space-y-2">
+                        <label className="flex items-center gap-3 p-2 rounded hover:bg-slate-50 cursor-pointer">
+                            <input 
+                            type="checkbox" 
+                            className="w-4 h-4 text-indigo-900 rounded border-slate-300"
+                            checked={options.monthly}
+                            onChange={(e) => setOptions({...options, monthly: e.target.checked})}
+                            />
+                            <span className="text-sm text-slate-700">リアル対応（月1回訪問） <span className="text-xs text-slate-400">+20,000円</span></span>
+                        </label>
+                        <label className="flex items-center gap-3 p-2 rounded hover:bg-slate-50 cursor-pointer">
+                            <input 
+                            type="checkbox" 
+                            className="w-4 h-4 text-indigo-900 rounded border-slate-300"
+                            checked={options.once}
+                            onChange={(e) => setOptions({...options, once: e.target.checked})}
+                            />
+                            <span className="text-sm text-slate-700">リアル都度（1回ごと） <span className="text-xs text-slate-400">+15,000円</span></span>
+                        </label>
+                        </div>
+                    </div>
+
+                    <div className="mt-8 text-center">
+                        <button onClick={() => scrollToStep(4)} className="text-indigo-600 text-sm font-bold hover:bg-indigo-50 px-6 py-2 rounded-full transition-colors flex items-center gap-2 mx-auto">
+                        確認画面へ <ChevronDown className="w-4 h-4" />
+                        </button>
+                    </div>
+                    </div>
+
+                    {/* STEP 4: 最終確認・出力 */}
+                    <div ref={stepRefs[4]} className="px-8 py-12 pb-32 bg-slate-50 scroll-mt-10 flex-1">
+                    <div className="flex items-center gap-3 mb-6">
+                        <span className="bg-indigo-900 text-white text-xs font-bold px-2 py-1 rounded">STEP 4</span>
+                        <h2 className="text-xl text-slate-800 force-serif">データ生成</h2>
+                    </div>
+
+                    {/* Tabs */}
+                    <div className="grid grid-cols-2 gap-2 mb-4">
+                        <button 
+                        onClick={() => setActiveTab('email')}
+                        className={`p-3 rounded-lg text-sm font-bold flex flex-col items-center gap-1 transition-all ${activeTab === 'email' ? 'bg-white text-indigo-900 shadow-md ring-1 ring-indigo-100' : 'bg-transparent text-slate-400 hover:bg-white/50'}`}
+                        >
+                        <Mail className="w-5 h-5" /> メール下書き
+                        </button>
+                        <button 
+                        onClick={() => setActiveTab('notebook')}
+                        className={`p-3 rounded-lg text-sm font-bold flex flex-col items-center gap-1 transition-all ${activeTab === 'notebook' ? 'bg-white text-purple-700 shadow-md ring-1 ring-purple-100' : 'bg-transparent text-slate-400 hover:bg-white/50'}`}
+                        >
+                        <Wand2 className="w-5 h-5" /> 整理データ
+                        </button>
+                    </div>
+
+                    {!selectedPlan ? (
+                        <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 p-4 rounded-lg text-sm flex items-center gap-3">
+                        <AlertTriangle className="w-5 h-5 text-yellow-600" />
+                        <div>
+                            <p className="font-bold">プランが未選択です</p>
+                            <button onClick={() => scrollToStep(3)} className="underline mt-1 text-xs">STEP 3に戻って選択してください</button>
+                        </div>
+                        </div>
+                    ) : (
+                        <div className="space-y-4 animate-in fade-in">
+                        
+                        {activeTab === 'email' && (
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                            <div className="flex justify-between items-center mb-3">
+                                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">見積・提案メール</h3>
+                                <div className="flex gap-2">
+                                <button onClick={() => setShowMailModal(true)} className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded hover:bg-slate-700 transition-colors flex items-center gap-1">
+                                    <Mail className="w-3 h-3" /> 作成
+                                </button>
+                                <button onClick={() => copyToClipboard(generatedEmail)} className="text-xs bg-slate-100 text-slate-600 px-3 py-1.5 rounded hover:bg-slate-200 transition-colors flex items-center gap-1">
+                                    <Copy className="w-3 h-3" /> コピー
+                                </button>
+                                </div>
+                            </div>
+                            <textarea 
+                                readOnly 
+                                value={generatedEmail} 
+                                className="w-full h-64 p-3 text-xs border border-slate-100 rounded bg-slate-50/50 leading-relaxed resize-none focus:outline-none"
+                                style={{ fontFamily: 'monospace, "Hiragino Kaku Gothic ProN", sans-serif' }}
+                            />
+                            </div>
+                        )}
+
+                        {activeTab === 'notebook' && (
+                            <div className="space-y-4">
+                            <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500">
+                                <div className="flex justify-between items-center mb-2">
+                                <span className="text-[10px] font-bold text-purple-600 bg-purple-100 px-2 py-0.5 rounded">NotebookLM用 ①</span>
+                                <button onClick={() => copyToClipboard(generatedNotebook)} className="text-xs text-purple-600 hover:bg-purple-50 px-2 py-1 rounded transition-colors"><Copy className="w-3 h-3" /></button>
+                                </div>
+                                <textarea readOnly value={generatedNotebook} className="w-full h-32 p-3 text-xs bg-slate-50 rounded border-none resize-none" />
+                            </div>
+
+                            <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500">
+                                <div className="flex justify-between items-center mb-2">
+                                <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded">NotebookLM用 ②</span>
+                                <button onClick={() => copyToClipboard(generatedPrompt)} className="text-xs text-green-600 hover:bg-green-50 px-2 py-1 rounded transition-colors"><Copy className="w-3 h-3" /></button>
+                                </div>
+                                <textarea readOnly value={generatedPrompt} className="w-full h-24 p-3 text-xs bg-slate-50 rounded border-none resize-none" />
+                            </div>
+                            
+                            <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-orange-500">
+                                <div className="flex justify-between items-center mb-2">
+                                <span className="text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded">ChatGPT用 契約書指示</span>
+                                <button onClick={() => copyToClipboard(generatedContract)} className="text-xs text-orange-600 hover:bg-orange-50 px-2 py-1 rounded transition-colors"><Copy className="w-3 h-3" /></button>
+                                </div>
+                                <textarea readOnly value={generatedContract} className="w-full h-32 p-3 text-xs bg-slate-50 rounded border-none resize-none" />
+                            </div>
+                            </div>
+                        )}
+                        </div>
+                    )}
+                    </div>
+
+                </div>
+
+                {/* --- 右カラム：Navigation & Status Monitor (Action Zone) --- */}
+                <div className="w-full lg:w-[25%] h-auto lg:h-screen lg:sticky lg:top-0 bg-[#F3F4F6] border-l border-slate-200 flex flex-col z-0">
+                    
+                    {/* Header */}
+                    <div className="p-8 border-b border-slate-200 bg-white/50 backdrop-blur-sm">
+                    <h3 className="text-xs font-bold tracking-widest text-slate-400 uppercase mb-1">Progress</h3>
+                    <p className="text-lg text-indigo-900 force-serif">見積シミュレーション</p>
+                    </div>
+
+                    {/* Steps List */}
+                    <div className="flex-1 p-6 flex flex-col space-y-2 overflow-y-auto">
+                    {[1, 2, 3, 4].map((step) => (
+                        <div 
+                        key={step}
+                        onClick={() => scrollToStep(step)}
+                        className={`flex items-center gap-4 p-3 rounded-lg cursor-pointer transition-all ${activeStep === step ? 'bg-white shadow-sm border-l-4 border-indigo-900' : 'opacity-60 hover:opacity-100'}`}
+                        >
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${activeStep === step ? 'bg-indigo-900 text-white' : activeStep > step ? 'bg-indigo-100 text-indigo-900' : 'bg-slate-200 text-slate-400'}`}>
+                            {activeStep > step ? <Check className="w-4 h-4" /> : step}
+                        </div>
+                        <div>
+                            <span className="text-[10px] text-slate-400 font-bold block">STEP 0{step}</span>
+                            <span className={`text-sm font-medium ${activeStep === step ? 'text-slate-900' : 'text-slate-500'}`}>
+                            {step === 1 ? "現状整理" : step === 2 ? "実行サポート" : step === 3 ? "プラン選択" : "データ生成"}
+                            </span>
+                        </div>
+                        </div>
+                    ))}
+                    </div>
+
+                    {/* Sticky Footer: Total Price Monitor */}
+                    <div className="p-6 bg-slate-800 text-white mt-auto shadow-2xl relative overflow-hidden">
+                    {/* Background Deco */}
+                    <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 rounded-full -mr-12 -mt-12"></div>
+
+                    <div className="relative z-10">
+                        <div className="text-xs text-slate-400 mb-1 flex justify-between items-center">
+                        <span>月額概算費用（税抜）</span>
+                        <span className="bg-blue-500 text-[10px] font-bold px-1.5 py-0.5 rounded text-white">税別</span>
+                        </div>
+                        <div className="flex items-end gap-1 mb-3">
+                        <span className="text-3xl font-bold tracking-tight">{totalPrice.toLocaleString()}</span>
+                        <span className="text-sm pb-1 text-slate-400">円</span>
+                        </div>
+                        
+                        {selectedPlan ? (
+                        <div className="text-[10px] text-slate-300 border-t border-slate-600 pt-2 space-y-1">
+                            <div className="flex justify-between">
+                            <span>{plans[selectedPlan].name.split('（')[0]}</span>
+                            <span>¥{plans[selectedPlan].price.toLocaleString()}</span>
+                            </div>
+                            {(options.monthly || options.once) && (
+                            <div className="flex justify-between text-slate-400">
+                                <span>オプション計</span>
+                                <span>¥{((options.monthly ? 20000 : 0) + (options.once ? 15000 : 0)).toLocaleString()}</span>
+                            </div>
+                            )}
+                        </div>
+                        ) : (
+                        <div className="text-[10px] text-yellow-500 border-t border-slate-600 pt-2 flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3" /> プランを選択してください
+                        </div>
+                        )}
+                    </div>
+                    </div>
+                </div>
+                
+                {/* --- Modals & Toasts --- */}
+
+                {/* Toast Notification */}
+                <div className={`fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-xl z-50 transition-all duration-300 flex items-center gap-2 ${showToast ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
+                    <Check className="w-4 h-4 text-green-400" />
+                    <span className="text-sm font-medium">クリップボードにコピーしました</span>
+                </div>
+
+                {/* Mail Modal */}
+                {showMailModal && (
+                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
+                    <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl relative">
+                        <button onClick={() => setShowMailModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+                        <X className="w-5 h-5" />
+                        </button>
+                        <h3 className="text-lg font-bold text-slate-800 mb-6 text-center">メール送信設定</h3>
+                        
+                        <div className="mb-6">
+                        <label className="text-xs font-bold text-slate-500 block mb-2">送信先 (To)</label>
+                        <input 
+                            type="email" 
+                            value={emailTo}
+                            onChange={(e) => setEmailTo(e.target.value)}
+                            className="w-full bg-slate-50 border border-slate-200 rounded p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" 
+                        />
+                        <p className="text-[10px] text-slate-400 mt-1">※ご自身のメーラーが起動します</p>
+                        </div>
+
+                        <button onClick={sendViaGmail} className="w-full bg-indigo-900 text-white font-bold py-3 rounded-lg hover:bg-indigo-800 transition-colors flex items-center justify-center gap-2">
+                        <Mail className="w-4 h-4" /> Gmailで作成
+                        </button>
+                    </div>
+                    </div>
+                )}
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<ConsultingLP />);
+    </script>
+</body>
+</html>
